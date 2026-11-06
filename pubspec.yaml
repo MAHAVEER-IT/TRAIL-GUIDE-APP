@@ -1,0 +1,40 @@
+name: trailguide_app
+description: "Offline Bluetooth Low Energy (BLE) Mesh Emergency SOS App for TrailGuide"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.2.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+  geolocator: ^13.0.2
+  flutter_blue_plus: ^1.35.4
+  flutter_ble_peripheral: ^2.1.1
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  http: ^1.2.2
+  connectivity_plus: ^6.0.5
+  uuid: ^4.5.1
+  provider: ^6.1.2
+  permission_handler: ^11.3.1
+  flutter_map: ^8.3.1
+  latlong2: ^0.10.1
+  mobile_scanner: ^7.4.0
+  sensors_plus: ^7.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - images/tree.png
+    - assets/data/
+    - assets/icon/
