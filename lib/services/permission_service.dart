@@ -14,12 +14,16 @@ class PermissionService {
         Permission.bluetoothConnect,
       ].request();
 
-      final locationGranted = statuses[Permission.location]?.isGranted == true ||
+      final locationGranted =
+          statuses[Permission.location]?.isGranted == true ||
           statuses[Permission.locationWhenInUse]?.isGranted == true;
 
-      final bleScanGranted = statuses[Permission.bluetoothScan]?.isGranted == true;
-      final bleAdvertiseGranted = statuses[Permission.bluetoothAdvertise]?.isGranted == true;
-      final bleConnectGranted = statuses[Permission.bluetoothConnect]?.isGranted == true;
+      final bleScanGranted =
+          statuses[Permission.bluetoothScan]?.isGranted == true;
+      final bleAdvertiseGranted =
+          statuses[Permission.bluetoothAdvertise]?.isGranted == true;
+      final bleConnectGranted =
+          statuses[Permission.bluetoothConnect]?.isGranted == true;
 
       if (kDebugMode) {
         debugPrint("PERMISSION CHECK:");
@@ -29,7 +33,12 @@ class PermissionService {
         debugPrint("- BLE Connect Granted: $bleConnectGranted");
       }
 
-      return locationGranted;
+      // A granted location permission alone does not make this a usable BLE
+      // node.  Treat the three Android 12+ Bluetooth grants as one capability.
+      return locationGranted &&
+          bleScanGranted &&
+          bleAdvertiseGranted &&
+          bleConnectGranted;
     } catch (e) {
       if (kDebugMode) {
         debugPrint("Permission request error: $e");

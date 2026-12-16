@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 class EmergencyAlertModel {
   final String sosId;
@@ -62,7 +63,9 @@ class EmergencyAlertModel {
       longitude: coords != null && coords.length >= 2
           ? (coords[0] as num).toDouble()
           : (json['longitude'] as num? ?? 0.0).toDouble(),
-      altitude: json['altitude'] != null ? (json['altitude'] as num).toDouble() : null,
+      altitude: json['altitude'] != null
+          ? (json['altitude'] as num).toDouble()
+          : null,
       hopCount: json['hopCount'] as int? ?? 0,
       timestamp: json['timestamp'] != null
           ? DateTime.parse(json['timestamp'].toString())
@@ -96,7 +99,9 @@ class EmergencyAlertModel {
       relayDeviceId: map['relayDeviceId'] as String?,
       latitude: (map['latitude'] as num).toDouble(),
       longitude: (map['longitude'] as num).toDouble(),
-      altitude: map['altitude'] != null ? (map['altitude'] as num).toDouble() : null,
+      altitude: map['altitude'] != null
+          ? (map['altitude'] as num).toDouble()
+          : null,
       hopCount: (map['hopCount'] as num).toInt(),
       timestamp: DateTime.parse(map['timestamp'] as String),
       status: map['status'] as String? ?? 'ACTIVE',
@@ -119,8 +124,13 @@ class EmergencyAlertModel {
     return jsonEncode(data);
   }
 
+  /// Legacy JSON decoder retained for cached payloads created by older builds.
+
   /// Parse model from BLE advertising string payload
-  static EmergencyAlertModel? fromBlePayloadString(String payloadStr, String currentRelayDeviceId) {
+  static EmergencyAlertModel? fromBlePayloadString(
+    String payloadStr,
+    String currentRelayDeviceId,
+  ) {
     try {
       final data = jsonDecode(payloadStr) as Map<String, dynamic>;
       return EmergencyAlertModel(
@@ -129,7 +139,9 @@ class EmergencyAlertModel {
         relayDeviceId: currentRelayDeviceId,
         latitude: (data['lat'] as num).toDouble(),
         longitude: (data['lng'] as num).toDouble(),
-        altitude: (data['alt'] as num).toDouble() != 0 ? (data['alt'] as num).toDouble() : null,
+        altitude: (data['alt'] as num).toDouble() != 0
+            ? (data['alt'] as num).toDouble()
+            : null,
         hopCount: (data['hop'] as num).toInt(),
         timestamp: DateTime.fromMillisecondsSinceEpoch(data['ts'] as int),
         status: 'ACTIVE',
@@ -138,6 +150,96 @@ class EmergencyAlertModel {
     } catch (e) {
       return null;
     }
+  }
+
+  /// A BLE advertisement has a very small payload budget.  JSON is normally
+  /// 120+ bytes, while this binary SOS frame is exactly 22 bytes (including a
+  /// checksum) and safely fits inside Android's 31 byte legacy advertisement.
+  ///
+  /// Layout: magic, version/type, message id, origin, latE5, lngE5, altitude,
+  /// hop, TTL, CRC16.  Coordinates are still accurate to roughly 1.1 metres.
+  Uint8List toBleFrame() {
+    final bytes = ByteData(22);
+    bytes.setUint8(0, 0x54); // T = TrailGuide
+    bytes.setUint8(1, 0x10); // protocol v1, SOS frame
+    bytes.setUint32(2, messageIdFor(sosId), Endian.big);
+    bytes.setUint16(6, originFor(senderDeviceId), Endian.big);
+    bytes.setInt32(8, (latitude * 100000).round(), Endian.big);
+    bytes.setInt32(12, (longitude * 100000).round(), Endian.big);
+    bytes.setInt16(
+      16,
+      (altitude ?? 0).round().clamp(-32768, 32767) as int,
+      Endian.big,
+    );
+    bytes.setUint8(18, hopCount.clamp(0, 255) as int);
+    bytes.setUint8(19, 8); // bounded relay TTL avoids mesh loops
+    bytes.setUint16(20, _crc16(bytes.buffer.asUint8List(0, 20)), Endian.big);
+    return bytes.buffer.asUint8List();
+  }
+
+  static EmergencyAlertModel? fromBleFrame(Uint8List bytes) {
+    if (bytes.length != 22 || bytes[0] != 0x54 || bytes[1] != 0x10) return null;
+    final data = ByteData.sublistView(bytes);
+    if (_crc16(bytes.sublist(0, 20)) != data.getUint16(20, Endian.big))
+      return null;
+    final id = data
+        .getUint32(2, Endian.big)
+        .toRadixString(16)
+        .padLeft(8, '0')
+        .toUpperCase();
+    return EmergencyAlertModel(
+      sosId: 'SOS-$id',
+      senderDeviceId:
+          'NODE-${data.getUint16(6, Endian.big).toRadixString(16).padLeft(4, '0').toUpperCase()}',
+      latitude: data.getInt32(8, Endian.big) / 100000,
+      longitude: data.getInt32(12, Endian.big) / 100000,
+      altitude: data.getInt16(16, Endian.big).toDouble(),
+      hopCount: data.getUint8(18),
+      timestamp: DateTime.now(),
+    );
+  }
+
+  static Uint8List acknowledgementFrame(String sosId, String receiverDeviceId) {
+    final bytes = ByteData(12);
+    bytes.setUint8(0, 0x54);
+    bytes.setUint8(1, 0x11); // protocol v1, ACK frame
+    bytes.setUint32(2, messageIdFor(sosId), Endian.big);
+    bytes.setUint16(6, originFor(receiverDeviceId), Endian.big);
+    bytes.setUint16(8, _crc16(bytes.buffer.asUint8List(0, 8)), Endian.big);
+    bytes.setUint16(10, 0); // reserved for future gateway receipt state
+    return bytes.buffer.asUint8List();
+  }
+
+  static int? acknowledgedMessageId(Uint8List bytes) {
+    if (bytes.length != 12 || bytes[0] != 0x54 || bytes[1] != 0x11) return null;
+    final data = ByteData.sublistView(bytes);
+    if (_crc16(bytes.sublist(0, 8)) != data.getUint16(8, Endian.big))
+      return null;
+    return data.getUint32(2, Endian.big);
+  }
+
+  static int messageIdFor(String value) {
+    // FNV-1a: stable across devices and avoids sending a long text SOS id.
+    var hash = 0x811c9dc5;
+    for (final unit in value.codeUnits) {
+      hash = (hash ^ unit) * 0x01000193 & 0xffffffff;
+    }
+    return hash;
+  }
+
+  static int originFor(String value) => messageIdFor(value) & 0xffff;
+
+  static int _crc16(List<int> data) {
+    var crc = 0xffff;
+    for (final byte in data) {
+      crc ^= byte << 8;
+      for (var bit = 0; bit < 8; bit++) {
+        crc = (crc & 0x8000) != 0
+            ? ((crc << 1) ^ 0x1021) & 0xffff
+            : (crc << 1) & 0xffff;
+      }
+    }
+    return crc;
   }
 
   /// Copy instance with updated values (e.g. incremented hop count or synced flag)

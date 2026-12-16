@@ -4,6 +4,7 @@ import 'providers/sos_provider.dart';
 import 'services/pdr_sensor_fusion_service.dart';
 import 'services/database_service.dart';
 import 'screens/landing_screen.dart';
+import 'ui/trail_ui.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,13 +30,42 @@ class TrailGuideApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF050505),
+        scaffoldBackgroundColor: TrailColors.ink,
         colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF34D399),
-          secondary: Color(0xFF22D3EE),
-          surface: Color(0xFF0F0F11),
+          primary: TrailColors.lime,
+          secondary: TrailColors.moss,
+          surface: TrailColors.surface,
+          error: TrailColors.danger,
         ),
         useMaterial3: true,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: TrailColors.ink,
+          foregroundColor: TrailColors.mist,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+        textTheme: const TextTheme(
+          headlineMedium: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: TrailColors.mist,
+          ),
+          titleLarge: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: TrailColors.mist,
+          ),
+          bodyMedium: TextStyle(color: TrailColors.mist),
+          labelLarge: TextStyle(
+            color: TrailColors.sand,
+            fontSize: 11,
+            letterSpacing: 1.6,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+          },
+        ),
       ),
       home: const LandingScreen(),
     );

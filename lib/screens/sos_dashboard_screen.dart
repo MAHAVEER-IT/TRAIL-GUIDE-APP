@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/sos_provider.dart';
 import '../models/emergency_alert_model.dart';
+import '../ui/trail_ui.dart';
 import 'offline_tracking_screen.dart';
 
 class SosDashboardScreen extends StatefulWidget {
@@ -12,8 +13,9 @@ class SosDashboardScreen extends StatefulWidget {
 }
 
 class _SosDashboardScreenState extends State<SosDashboardScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late AnimationController _pulseController;
+  late AnimationController _ackController;
   double _holdProgress = 0.0;
   bool _isHolding = false;
 
@@ -24,6 +26,10 @@ class _SosDashboardScreenState extends State<SosDashboardScreen>
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat(reverse: true);
+    _ackController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..repeat(reverse: true);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<SosProvider>().initServices();
@@ -33,6 +39,7 @@ class _SosDashboardScreenState extends State<SosDashboardScreen>
   @override
   void dispose() {
     _pulseController.dispose();
+    _ackController.dispose();
     super.dispose();
   }
 
@@ -60,9 +67,9 @@ class _SosDashboardScreenState extends State<SosDashboardScreen>
     final isSosActive = sosProvider.activeAlert != null;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF050505),
+      backgroundColor: TrailColors.ink,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0A0A0A),
+        backgroundColor: TrailColors.ink,
         elevation: 0,
         title: Row(
           children: [
@@ -86,23 +93,29 @@ class _SosDashboardScreenState extends State<SosDashboardScreen>
               ),
             ),
             const Text(
-              ' • BLE MESH SOS',
+              ' • SOS RELAY',
               style: TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 12,
                 letterSpacing: 1.5,
-                color: Color(0xFF34D399),
+                color: TrailColors.lime,
               ),
             ),
           ],
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.explore_outlined, color: Color(0xFF22D3EE), size: 20),
+            icon: const Icon(
+              Icons.explore_outlined,
+              color: Color(0xFF22D3EE),
+              size: 20,
+            ),
             tooltip: 'Offline Tracker',
             onPressed: () {
               Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const OfflineTrackingScreen()),
+                MaterialPageRoute(
+                  builder: (_) => const OfflineTrackingScreen(),
+                ),
               );
             },
           ),
@@ -120,7 +133,10 @@ class _SosDashboardScreenState extends State<SosDashboardScreen>
                     _buildSosButton(context, sosProvider, isSosActive),
                     if (isSosActive) ...[
                       const SizedBox(height: 24),
-                      _buildActiveAlertCard(sosProvider.activeAlert!),
+                      _buildActiveAlertCard(
+                        sosProvider,
+                        sosProvider.activeAlert!,
+                      ),
                     ],
                   ],
                 ),
@@ -135,7 +151,7 @@ class _SosDashboardScreenState extends State<SosDashboardScreen>
   Widget _buildStatusBar(SosProvider provider) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      color: const Color(0xFF0D0D0D),
+      color: TrailColors.surface,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -160,7 +176,9 @@ class _SosDashboardScreenState extends State<SosDashboardScreen>
                 decoration: BoxDecoration(
                   color: const Color(0xFF065F46).withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: const Color(0xFF34D399).withValues(alpha: 0.3)),
+                  border: Border.all(
+                    color: const Color(0xFF34D399).withValues(alpha: 0.3),
+                  ),
                 ),
                 child: Text(
                   'UNSYNCED: ${provider.unsyncedCount}',
@@ -195,35 +213,29 @@ class _SosDashboardScreenState extends State<SosDashboardScreen>
     );
   }
 
-  Widget _buildSosButton(BuildContext context, SosProvider provider, bool isSosActive) {
-    return Container(
+  Widget _buildSosButton(
+    BuildContext context,
+    SosProvider provider,
+    bool isSosActive,
+  ) {
+    return TrailPanel(
       padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0F0F11),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: isSosActive ? const Color(0xFFEF4444) : const Color(0xFF1F2937),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: isSosActive
-                ? const Color(0xFFEF4444).withValues(alpha: 0.2)
-                : Colors.black.withValues(alpha: 0.5),
-            blurRadius: 20,
-            spreadRadius: 2,
-          )
-        ],
-      ),
+      color: isSosActive ? const Color(0xFF2B211D) : TrailColors.surface,
+      borderColor: isSosActive ? TrailColors.danger : TrailColors.line,
       child: Column(
         children: [
           Text(
-            isSosActive ? 'EMERGENCY BEACON ACTIVE' : 'HOLD 3 SECONDS FOR EMERGENCY SOS',
+            isSosActive
+                ? 'EMERGENCY BEACON ACTIVE'
+                : 'HOLD 3 SECONDS FOR EMERGENCY SOS',
             style: TextStyle(
               fontFamily: 'monospace',
               fontSize: 11,
               letterSpacing: 1.5,
               fontWeight: FontWeight.bold,
-              color: isSosActive ? const Color(0xFFEF4444) : const Color(0xFF9CA3AF),
+              color: isSosActive
+                  ? const Color(0xFFEF4444)
+                  : const Color(0xFF9CA3AF),
             ),
           ),
           const SizedBox(height: 20),
@@ -244,62 +256,86 @@ class _SosDashboardScreenState extends State<SosDashboardScreen>
             onLongPressEnd: (_) {
               if (!isSosActive) _resetHoldProgress();
             },
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  width: 150,
-                  height: 150,
-                  child: CircularProgressIndicator(
-                    value: isSosActive ? 1.0 : _holdProgress,
-                    strokeWidth: 6,
-                    backgroundColor: const Color(0xFF1F2937),
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      isSosActive ? const Color(0xFFEF4444) : const Color(0xFF34D399),
-                    ),
+            child: RepaintBoundary(
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 1, end: 1.025).animate(
+                  CurvedAnimation(
+                    parent: _pulseController,
+                    curve: Curves.easeInOut,
                   ),
                 ),
-                Container(
-                  width: 125,
-                  height: 125,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: isSosActive
-                          ? [const Color(0xFFDC2626), const Color(0xFF991B1B)]
-                          : [const Color(0xFF111827), const Color(0xFF030712)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    border: Border.all(
-                      color: isSosActive
-                          ? const Color(0xFFFCA5A5)
-                          : const Color(0xFF374151),
-                      width: 2,
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        isSosActive ? Icons.warning_amber_rounded : Icons.sos_rounded,
-                        size: 42,
-                        color: isSosActive ? Colors.white : const Color(0xFFEF4444),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        isSosActive ? 'BROADCASTING' : 'PRESS & HOLD',
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                          color: isSosActive ? Colors.white : const Color(0xFFD1D5DB),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SizedBox(
+                      width: 150,
+                      height: 150,
+                      child: CircularProgressIndicator(
+                        value: isSosActive ? 1.0 : _holdProgress,
+                        strokeWidth: 6,
+                        backgroundColor: const Color(0xFF1F2937),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          isSosActive
+                              ? const Color(0xFFEF4444)
+                              : const Color(0xFF34D399),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    Container(
+                      width: 125,
+                      height: 125,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: isSosActive
+                              ? [
+                                  const Color(0xFFDC2626),
+                                  const Color(0xFF991B1B),
+                                ]
+                              : [
+                                  const Color(0xFF111827),
+                                  const Color(0xFF030712),
+                                ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        border: Border.all(
+                          color: isSosActive
+                              ? const Color(0xFFFCA5A5)
+                              : const Color(0xFF374151),
+                          width: 2,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            isSosActive
+                                ? Icons.warning_amber_rounded
+                                : Icons.sos_rounded,
+                            size: 42,
+                            color: isSosActive
+                                ? Colors.white
+                                : const Color(0xFFEF4444),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            isSosActive ? 'BROADCASTING' : 'PRESS & HOLD',
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                              color: isSosActive
+                                  ? Colors.white
+                                  : const Color(0xFFD1D5DB),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
 
@@ -313,7 +349,10 @@ class _SosDashboardScreenState extends State<SosDashboardScreen>
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF1F2937),
                 foregroundColor: const Color(0xFFF87171),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 10,
+                ),
                 textStyle: const TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 10,
@@ -326,14 +365,14 @@ class _SosDashboardScreenState extends State<SosDashboardScreen>
     );
   }
 
-  Widget _buildActiveAlertCard(EmergencyAlertModel alert) {
-    return Container(
+  Widget _buildActiveAlertCard(
+    SosProvider provider,
+    EmergencyAlertModel alert,
+  ) {
+    return TrailPanel(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF7F1D1D).withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.4)),
-      ),
+      color: const Color(0xFF2B211D),
+      borderColor: TrailColors.danger,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -375,6 +414,49 @@ class _SosDashboardScreenState extends State<SosDashboardScreen>
               fontSize: 10,
               color: Color(0xFFE5E7EB),
             ),
+          ),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 350),
+            child: provider.activeAlertAcknowledged
+                ? ScaleTransition(
+                    key: const ValueKey('acknowledged'),
+                    scale: Tween<double>(begin: 0.96, end: 1.04).animate(
+                      CurvedAnimation(
+                        parent: _ackController,
+                        curve: Curves.easeInOut,
+                      ),
+                    ),
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 12),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF065F46).withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFF34D399)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            color: Color(0xFF6EE7B7),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'RECEIPT CONFIRMED — REACHED ${provider.acknowledgedBy ?? 'NEARBY NODE'}',
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFD1FAE5),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(key: ValueKey('waiting-ack')),
           ),
         ],
       ),
